@@ -2,7 +2,9 @@
   const canvas = document.querySelector('#room-sequence');
   const context = canvas.getContext('2d');
   const frameLabel = document.querySelector('#frame-number');
-  const loading = document.querySelector('#loading');
+  const loading = document.querySelector('#site-loader');
+  const loadingProgress = document.querySelector('.loader-progress');
+  const loadingCount = document.querySelector('#loader-count');
   const frameCount = 77;
   const frames = [];
   const state = { frame: 0 };
@@ -13,132 +15,6 @@
   const statementState = { frame: 0 };
   let statementRenderQueued = false;
 
-  function initGallery() {
-    const stage = document.querySelector('#project-gallery');
-    if (!stage || !window.THREE) return;
-    const projects = [
-      { image: 'assets/hero/frame_090.jpg', title: 'City living room' },
-      { image: 'assets/hero2/frame_045.jpg', title: 'Garden-facing living room' },
-      { image: 'assets/hero2/frame_038.jpg', title: 'Living room · furnishing study' }
-    ];
-    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    let renderer;
-    try {
-      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-    } catch (error) {
-      stage.querySelector('.gallery-loading').textContent = 'Your browser could not start the 3D gallery.';
-      return;
-    }
-
-    const scene = new THREE.Scene();
-    scene.background = null;
-    const camera = new THREE.PerspectiveCamera(34, 1, 0.1, 100);
-    camera.position.set(0, 0, 8.4);
-    const carousel = new THREE.Group();
-    scene.add(carousel);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.6));
-    renderer.outputEncoding = THREE.sRGBEncoding;
-    renderer.setClearColor(0x000000, 0);
-    renderer.domElement.setAttribute('aria-hidden', 'true');
-    stage.prepend(renderer.domElement);
-
-    const cards = [];
-    const textureLoader = new THREE.TextureLoader();
-    textureLoader.setCrossOrigin('anonymous');
-    let loaded = 0;
-    projects.forEach((project, index) => {
-      const angle = (Math.PI * 2 * index) / projects.length;
-      const card = new THREE.Group();
-      card.position.set(Math.sin(angle) * 3.35, 0, Math.cos(angle) * 3.35);
-      card.rotation.y = angle;
-      carousel.add(card);
-      const imageMaterial = new THREE.MeshBasicMaterial({ color: '#bcb8ae' });
-      const imagePlane = new THREE.Mesh(new THREE.PlaneGeometry(3.42, 1.82), imageMaterial);
-      imagePlane.position.z = 0.008;
-      card.add(imagePlane);
-      cards.push(card);
-      textureLoader.load(project.image, (texture) => {
-        texture.encoding = THREE.sRGBEncoding;
-        texture.anisotropy = renderer.capabilities.getMaxAnisotropy();
-        imageMaterial.map = texture;
-        imageMaterial.color.set('#ffffff');
-        imageMaterial.needsUpdate = true;
-        loaded++;
-        if (loaded === 1) {
-          const message = stage.querySelector('.gallery-loading');
-          if (message) message.classList.add('is-hidden');
-        }
-      });
-    });
-
-    let targetRotation = 0;
-    let activeIndex = 0;
-    let pointerDown = false;
-    let previousX = 0;
-    const title = document.querySelector('#gallery-title');
-    const count = document.querySelector('#gallery-count');
-    const updateActive = () => {
-      const step = (Math.PI * 2) / projects.length;
-      const nextIndex = ((Math.round(-carousel.rotation.y / step) % projects.length) + projects.length) % projects.length;
-      if (nextIndex !== activeIndex) {
-        activeIndex = nextIndex;
-        title.textContent = projects[activeIndex].title;
-        count.textContent = `${String(activeIndex + 1).padStart(2, '0')} / ${String(projects.length).padStart(2, '0')}`;
-      }
-    };
-    const rotateTo = (direction) => {
-      targetRotation -= direction * ((Math.PI * 2) / projects.length);
-    };
-    document.querySelector('#gallery-prev').addEventListener('click', () => rotateTo(-1));
-    document.querySelector('#gallery-next').addEventListener('click', () => rotateTo(1));
-    stage.addEventListener('pointerdown', (event) => {
-      pointerDown = true;
-      previousX = event.clientX;
-      stage.setPointerCapture(event.pointerId);
-    });
-    stage.addEventListener('pointermove', (event) => {
-      if (!pointerDown) return;
-      const delta = event.clientX - previousX;
-      previousX = event.clientX;
-      targetRotation += delta * 0.005;
-    });
-    const endDrag = () => { pointerDown = false; };
-    stage.addEventListener('pointerup', endDrag);
-    stage.addEventListener('pointercancel', endDrag);
-    stage.addEventListener('keydown', (event) => {
-      if (event.key === 'ArrowLeft') { event.preventDefault(); rotateTo(-1); }
-      if (event.key === 'ArrowRight') { event.preventDefault(); rotateTo(1); }
-    });
-
-    function resize() {
-      const width = stage.clientWidth;
-      const height = stage.clientHeight;
-      if (!width || !height) return;
-      renderer.setSize(width, height, false);
-      camera.aspect = width / height;
-      camera.position.z = width < 560 ? 7.4 : 8.4;
-      camera.updateProjectionMatrix();
-    }
-    resize();
-    new ResizeObserver(resize).observe(stage);
-
-    const visibility = new IntersectionObserver(([entry]) => {
-      stage.dataset.visible = entry.isIntersecting ? 'true' : 'false';
-    }, { threshold: 0.01 });
-    visibility.observe(stage);
-
-    function render() {
-      requestAnimationFrame(render);
-      const difference = targetRotation - carousel.rotation.y;
-      carousel.rotation.y += difference * (reducedMotion ? 0.22 : 0.075);
-      if (!reducedMotion) carousel.rotation.x = Math.sin(performance.now() * 0.00035) * 0.025;
-      updateActive();
-      if (stage.dataset.visible === 'true') renderer.render(scene, camera);
-    }
-    render();
-  }
-
-  initGallery();
   let ready = 0;
   let renderQueued = false;
 
@@ -208,6 +84,9 @@
   function onFrameLoaded() {
     ready++;
     drawFrame();
+    loadingProgress.setAttribute('aria-valuenow', ready);
+    loadingProgress.style.setProperty('--load-progress', `${ready / frameCount}`);
+    loadingCount.textContent = `${String(ready).padStart(2, '0')} / ${frameCount}`;
     if (ready === frameCount) {
       loading.classList.add('is-hidden');
       setTimeout(() => loading.remove(), 600);
@@ -288,15 +167,13 @@
       ease: 'power2.out',
       delay: 0.25
     });
-    const header = document.querySelector('.site-header');
-    gsap.to('.hero-copy', {
+    gsap.to('.hero-copy, .hero-logo', {
       opacity: 0,
-      y: -20,
       ease: 'none',
       scrollTrigger: {
         trigger: '.hero',
         start: 'top top',
-        end: () => `+=${header.offsetHeight}`,
+        end: () => `+=${(document.querySelector('.hero').offsetHeight - window.innerHeight) * 9 / (frameCount - 1)}`,
         scrub: true,
         invalidateOnRefresh: true
       }
